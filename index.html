@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>和歌作りデモ（Word2Vec ＋ マルコフ連鎖）</title>
+  <style>
+    :root {
+      --bg: #faf8f4;
+      --card: #ffffff;
+      --border: #e5dfd5;
+      --text: #2b2723;
+      --muted: #6e665c;
+      --accent: #7a4b2a;
+      --accent-hover: #5e381e;
+      --accent-soft: #f4ece3;
+      --chip-bg: #f6f2eb;
+      --chip-active: #7a4b2a;
+      --error: #b42318;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px 14px 28px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Yu Gothic UI", "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+    }
+
+    header p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(43, 39, 35, 0.04);
+    }
+
+    .step-label {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 12px;
+      font-size: 1rem;
+      border: 1px solid #cfc6b9;
+      border-radius: 8px;
+      outline: none;
+      background: #fff;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(122, 75, 42, 0.14);
+    }
+
+    button {
+      padding: 10px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.05s ease;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--chip-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 0.86rem;
+      padding: 6px 12px;
+    }
+
+    .btn-secondary:hover {
+      background: var(--accent-soft);
+    }
+
+    .sample-row {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .chip {
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--chip-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.94rem;
+      font-weight: 500;
+    }
+
+    .chip:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .chip.active {
+      background: var(--chip-active);
+      border-color: var(--chip-active);
+      color: #fff;
+    }
+
+    .chip.small {
+      padding: 3px 10px;
+      font-size: 0.82rem;
+    }
+
+    .status {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .status.error {
+      color: var(--error);
+      font-weight: 600;
+    }
+
+    .phrase-list {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .phrase-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      background: #fdfbf8;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      font-size: 1.05rem;
+      letter-spacing: 0.04em;
+    }
+
+    .phrase-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hint {
+      margin-top: 12px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>和歌作りデモ</h1>
+      <p>Word2Vec による類似語検索とマルコフ連鎖で、和歌創作のヒントになるフレーズを生成します。</p>
+    </header>
+
+    <div id="loadingBox" class="card">
+      <div class="status">辞書データを読み込んでいます…</div>
+    </div>
+
+    <div id="app" class="hidden">
+      <!-- Step 1 -->
+      <section class="card">
+        <span class="step-label">STEP 1</span>
+        <h2>和歌の種となる単語を入力してください</h2>
+        <div class="input-row">
+          <input id="seedInput" type="text" placeholder="例：風、春、花、月、雪" autocomplete="off" />
+          <button id="searchBtn" class="btn-primary" type="button">類似語を探す</button>
+        </div>
+        <div class="sample-row">
+          <span>おすすめ例：</span>
+          <div id="sampleChips" class="chip-list" style="margin-top: 0;"></div>
+        </div>
+        <div id="searchStatus" class="status"></div>
+      </section>
+
+      <!-- Step 2 -->
+      <section id="similarSection" class="card hidden">
+        <span class="step-label">STEP 2</span>
+        <h2>気になる語を選んでください（クリックでフレーズ生成）</h2>
+        <div id="similarChips" class="chip-list"></div>
+      </section>
+
+      <!-- Step 3 -->
+      <section id="phraseSection" class="card hidden">
+        <div class="phrase-header">
+          <div>
+            <span class="step-label">STEP 3</span>
+            <h2 id="phraseTitle" style="margin-bottom: 0;">生成されたフレーズ候補</h2>
+          </div>
+          <button id="regenBtn" class="btn-secondary" type="button">別のフレーズを再生成</button>
+        </div>
+        <ul id="phraseList" class="phrase-list"></ul>
+        <div id="phraseStatus" class="status"></div>
+        <p class="hint">このフレーズを参考に、自分だけの和歌創作にチャレンジしてみてください。</p>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    let similarDic = null;
+    let markovDic = null;
+    let selectedWord = "";
+
+    const SAMPLE_CANDIDATES = ["風", "春", "花", "月", "雪", "秋", "露", "山", "心"];
+
+    const loadingBox = document.getElementById("loadingBox");
+    const appEl = document.getElementById("app");
+    const seedInput = document.getElementById("seedInput");
+    const searchBtn = document.getElementById("searchBtn");
+    const searchStatus = document.getElementById("searchStatus");
+    const sampleChips = document.getElementById("sampleChips");
+    const similarSection = document.getElementById("similarSection");
+    const similarChips = document.getElementById("similarChips");
+    const phraseSection = document.getElementById("phraseSection");
+    const phraseTitle = document.getElementById("phraseTitle");
+    const phraseList = document.getElementById("phraseList");
+    const phraseStatus = document.getElementById("phraseStatus");
+    const regenBtn = document.getElementById("regenBtn");
+
+    function randomChoice(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function markovMakePhrase(inWord) {
+      if (!markovDic[inWord]) return "";
+      const top = markovDic[inWord];
+      const w1Keys = Object.keys(top);
+      if (w1Keys.length === 0) return "";
+
+      const ret = [];
+      let w1 = randomChoice(w1Keys);
+      if (w1 === "<eos>") return "";
+      ret.push(w1);
+
+      const w2List = top[w1];
+      if (!w2List || w2List.length === 0) return ret.join(" ");
+      let w2 = randomChoice(w2List);
+      if (w2 === "<eos>") return ret.join(" ");
+      ret.push(w2);
+
+      for (let i = 0; i < 3; i++) {
+        const nextList = markovDic[w1] && markovDic[w1][w2];
+        if (!nextList || nextList.length === 0) break;
+        const w3 = randomChoice(nextList);
+        if (w3 === "<eos>") break;
+        ret.push(w3);
+        w1 = w2;
+        w2 = w3;
+      }
+      return ret.join(" ");
+    }
+
+    function renderPhrases(word) {
+      selectedWord = word;
+      phraseSection.classList.remove("hidden");
+      phraseTitle.textContent = `「${word}」から生成したフレーズ候補`;
+      phraseList.innerHTML = "";
+      phraseStatus.textContent = "";
+      phraseStatus.className = "status";
+
+      if (!markovDic[word]) {
+        phraseStatus.textContent = "その語はフレーズ辞書にありません。別の語を選んでください。";
+        phraseStatus.className = "status error";
+        return;
+      }
+
+      for (let i = 0; i < 3; i++) {
+        const tail = markovMakePhrase(word);
+        const fullText = tail ? `${word} ${tail}` : word;
+
+        const li = document.createElement("li");
+        li.className = "phrase-item";
+
+        const span = document.createElement("span");
+        span.textContent = fullText;
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "btn-secondary";
+        copyBtn.textContent = "コピー";
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(fullText);
+            copyBtn.textContent = "コピー済";
+            setTimeout(() => (copyBtn.textContent = "コピー"), 1200);
+          } catch (_) {
+            copyBtn.textContent = "選択可";
+          }
+        });
+
+        li.appendChild(span);
+        li.appendChild(copyBtn);
+        phraseList.appendChild(li);
+      }
+    }
+
+    function runSearch() {
+      const word = seedInput.value.trim();
+      searchStatus.textContent = "";
+      searchStatus.className = "status";
+
+      if (!word) {
+        searchStatus.textContent = "単語を入力してください。";
+        searchStatus.className = "status error";
+        return;
+      }
+
+      const simWords = similarDic[word];
+      if (!simWords || simWords.length === 0) {
+        similarSection.classList.add("hidden");
+        phraseSection.classList.add("hidden");
+        searchStatus.textContent = `「${word}」は辞書に見つかりませんでした。上の「おすすめ例」など別の語をお試しください。`;
+        searchStatus.className = "status error";
+        return;
+      }
+
+      searchStatus.textContent = `「${word}」の類似語を ${simWords.length} 件見つけました。`;
+      similarChips.innerHTML = "";
+      similarSection.classList.remove("hidden");
+
+      // 元の語自体も候補に含めつつ類似語ボタンを表示
+      const choices = [word, ...simWords.filter((w) => w !== word)];
+      choices.forEach((w, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip" + (idx === 1 ? " active" : "");
+        btn.textContent = idx === 0 ? `${w}（入力語）` : w;
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#similarChips .chip").forEach((c) => c.classList.remove("active"));
+          btn.classList.add("active");
+          renderPhrases(w);
+        });
+        similarChips.appendChild(btn);
+      });
+
+      // 最初の類似語で自動生成してすぐ結果を見せる
+      renderPhrases(simWords[0]);
+    }
+
+    async function init() {
+      try {
+        const [simRes, mkRes] = await Promise.all([
+          fetch("./similar.json"),
+          fetch("./markov.json"),
+        ]);
+        if (!simRes.ok || !mkRes.ok) {
+          throw new Error("JSONファイルの取得に失敗しました。");
+        }
+        similarDic = await simRes.json();
+        markovDic = await mkRes.json();
+
+        // おすすめ例チップを生成
+        SAMPLE_CANDIDATES.filter((w) => similarDic[w]).forEach((w) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip small";
+          btn.textContent = w;
+          btn.addEventListener("click", () => {
+            seedInput.value = w;
+            runSearch();
+          });
+          sampleChips.appendChild(btn);
+        });
+
+        loadingBox.classList.add("hidden");
+        appEl.classList.remove("hidden");
+      } catch (err) {
+        loadingBox.innerHTML = `
+          <div class="status error">辞書データの読み込みに失敗しました。</div>
+          <div class="status">
+            ローカルPCで直接 index.html をダブルクリック（file://）するとブラウザの制限で JSON を読めません。<br />
+            GitHub Pages にアップロードするか、<code>python -m http.server</code> 経由で開いてください。
+          </div>
+        `;
+      }
+    }
+
+    searchBtn.addEventListener("click", runSearch);
+    seedInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runSearch();
+    });
+    regenBtn.addEventListener("click", () => {
+      if (selectedWord) renderPhrases(selectedWord);
+    });
+
+    init();
+  </script>
+</body>
+</html>
